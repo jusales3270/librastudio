@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VLibras Player</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            background: #12121a;
+            overflow: hidden;
+        }
+
+        #source-text {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            font-size: 16px;
+            color: transparent;
+            pointer-events: none;
+            z-index: 1;
+            min-height: 1px;
+        }
+
+        #status {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #55556a;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 14px;
+            text-align: center;
+            z-index: 0;
+            transition: opacity 0.5s;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="status">Carregando VLibras...</div>
+    <div id="source-text"></div>
+
+    <!-- VLibras widget structure -->
+    <div vw class="enabled">
+        <div vw-access-button class="active"></div>
+        <div vw-plugin-wrapper>
+            <div class="vw-plugin-top-wrapper"></div>
+        </div>
+    </div>
+
+    <script src="https://vlibras.gov.br/app/vlibras-plugin.js"></script>
+
+    <!--
+  CRITICAL: VLibras.Widget() MUST be called synchronously right after the script loads,
+  BEFORE window.onload fires. The Widget constructor sets window.onload internally —
+  if called after load has already fired, VLibras never initializes.
+-->
+    <script>
+        // Read avatar from URL parameter (e.g. ?avatar=hosana)
+        const _params = new URLSearchParams(window.location.search);
+        const _avatar = _params.get('avatar') || 'icaro';
+
+        // Instantiate IMMEDIATELY (synchronously) — NOT inside a load listener!
+        new window.VLibras.Widget({ rootPath: 'https://vlibras.gov.br/app/', avatar: _avatar });
+
+        // After page loads, auto-click the access button to open the avatar panel
+        window.addEventListener('load', () => {
+            let attempts = 0;
+            const autoOpen = setInterval(() => {
+                attempts++;
+                const btn = document.querySelector('[vw-access-button]');
+                const wrapper = document.querySelector('[vw-plugin-wrapper]');
+
+                // Check if widget content appeared
+                const hasContent = wrapper && wrapper.classList.contains('active');
+
+                if (hasContent) {
+                    document.getElementById('status').style.opacity = '0';
+                    clearInterval(autoOpen);
+                    // Notify parent
+                    if (window.parent !== window) {
+                        window.parent.postMessage({ type: 'vlibras-ready' }, '*');
+                    }
+                } else if (btn && attempts <= 5) {
+                    // Click access button to trigger plugin lazy-load and open
+                    btn.click();
+                } else if (attempts > 30) {
+                    clearInterval(autoOpen);
+                    document.getElementById('status').textContent = 'VLibras não carregou. Recarregue a página.';
+                }
+            }, 1500);
+        });
+
+        // Function to receive text from parent or direct call
+        function sendText(text) {
+            console.log('[VLibras Player] Recebido para traduzir:', text);
+            try {
+                // Tenta usar a API direta do VLibras primeiro (mais confiável)
+                if (window.plugin && window.plugin.player && typeof window.plugin.player.translate === 'function') {
+                    window.plugin.player.translate(text);
+                    console.log('[VLibras Player] Tradução enviada via API direta.');
+                    return;
+                }
+
+                // Fallback para o método de seleção DOM caso a API falhe
+                console.log('[VLibras Player] Usando fallback de seleção (DOM)...');
+                const el = document.getElementById('source-text');
+                el.textContent = text;
+                el.style.color = 'transparent';
+                el.style.pointerEvents = 'auto';
+
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                const sel = window.getSelection();
+                sel.removeAllRanges();
+                sel.addRange(range);
+
+                setTimeout(() => {
+                    document.dispatchEvent(new MouseEvent('mouseup', {
+                        bubbles: true, cancelable: true, view: window
+                    }));
+
+                    setTimeout(() => {
+                        sel.removeAllRanges();
+                        el.style.pointerEvents = 'none';
+                    }, 300);
+                }, 100);
+            } catch (e) {
+                console.error('[VLibras Player] Erro ao traduzir:', e);
+            }
+        }
+
+        // ═══════════════════════════════════════
+        // RECORDING & BACKGROUND
+        // ═══════════════════════════════════════
+        let mediaRecorder = null;
+        let recordedChunks = [];
+
+        function setBackground(color) {
+            document.body.style.background = color;
+            document.documentElement.style.background = color;
+        }
+
+        function startRecording() {
+            const canvas = document.querySelector('canvas');
+            if (!canvas) {
+                console.error('[VLibras Player] Canvas 3D não encontrado para gravação.');
+                return;
+            }
+
+            recordedChunks = [];
+
+            // Capture canvas at 30 FPS
+            const stream = canvas.captureStream(30);
+
+            let options = { mimeType: 'video/webm' }; // Default fallback
+
+            // Try to record in MP4 if the browser supports it natively
+            if (MediaRecorder.isTypeSupported('video/mp4')) {
+                options = { mimeType: 'video/mp4' };
+            } else if (MediaRecorder.isTypeSupported('video/mp4; codecs="avc1.424028"')) {
+                options = { mimeType: 'video/mp4; codecs="avc1.424028"' };
+            }
+
+            try {
+                mediaRecorder = new MediaRecorder(stream, options);
+            } catch (e) {
+                console.error('[VLibras] Falha ao iniciar com', options.mimeType, 'tentando default');
+                try {
+                    mediaRecorder = new MediaRecorder(stream);
+                } catch (e2) {
+                    console.error('MediaRecorder error', e2);
+                    return;
+                }
+            }
+
+            mediaRecorder.ondataavailable = (e) => {
+                if (e.data.size > 0) {
+                    recordedChunks.push(e.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const finalMimeType = mediaRecorder.mimeType || 'video/webm';
+                const extension = finalMimeType.includes('mp4') ? 'mp4' : 'webm';
+
+                const blob = new Blob(recordedChunks, { type: finalMimeType });
+                const blobUrl = URL.createObjectURL(blob);
+
+                // Send the generated video back to the parent window
+                if (window.parent !== window) {
+                    window.parent.postMessage({
+                        type: 'video-ready',
+                        blob: blob,
+                        blobUrl: blobUrl,
+                        extension: extension
+                    }, '*');
+                }
+            };
+
+            mediaRecorder.start();
+            console.log('[VLibras Player] Gravação iniciada');
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                console.log('[VLibras Player] Gravação parada');
+            }
+        }
+
+        // Listen for messages from parent iframe
+        window.addEventListener('message', (event) => {
+            if (!event.data) return;
+
+            switch (event.data.type) {
+                case 'translate':
+                    sendText(event.data.text);
+                    break;
+                case 'start-recording':
+                    startRecording();
+                    break;
+                case 'stop-recording':
+                    stopRecording();
+                    break;
+                case 'change-bg':
+                    setBackground(event.data.color);
+                    break;
+            }
+        });
+
+    </script>
+</body>
+
+</html>

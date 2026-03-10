@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LibrasLive Studio — Gerador de Vídeo Libras</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #f0f2f5;
+            --bg-card: #ffffff;
+            --accent: #00b36b;
+            --accent-dim: #00b36b20;
+            --text-primary: #1a1a24;
+            --text-secondary: #5a5a6a;
+            --text-dim: #8b8b9b;
+            --border: #e0e0ea;
+            --radius: 16px;
+            --radius-sm: 10px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'DM Sans', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ─── Elegant Geometric Background ─── */
+        .elegant-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            pointer-events: none;
+            z-index: 0;
+            background: var(--bg-primary);
+        }
+
+        .elegant-blur {
+            position: absolute;
+            inset: 0;
+            /* Gradient adaptado para modo claro: tons pastéis bem suaves de ciano/rosa */
+            background: linear-gradient(to bottom right, rgba(99, 102, 241, 0.05), transparent, rgba(244, 63, 94, 0.05));
+            filter: blur(60px);
+        }
+
+        .elegant-shape {
+            position: absolute;
+        }
+
+        .elegant-inner {
+            width: var(--w);
+            height: var(--h);
+            border-radius: 9999px;
+            background: linear-gradient(to right, var(--color-fade), transparent);
+            backdrop-filter: blur(2px);
+            border: 2px solid rgba(0, 0, 0, 0.03);
+            /* Borda suave no modo claro */
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.04);
+            position: relative;
+            animation: floatShape 12s ease-in-out infinite;
+        }
+
+        .elegant-inner::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 9999px;
+            background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.8), transparent 70%);
+        }
+
+        @keyframes floatShape {
+
+            0%,
+            100% {
+                transform: translateY(0);
+            }
+
+            50% {
+                transform: translateY(15px);
+            }
+        }
+
+        .shape-1 {
+            left: -5%;
+            top: 20%;
+            transform: rotate(12deg);
+            --w: 600px;
+            --h: 140px;
+            --color-fade: rgba(99, 102, 241, 0.15);
+        }
+
+        .shape-1 .elegant-inner {
+            animation-delay: 0.3s;
+        }
+
+        .shape-2 {
+            right: 0%;
+            top: 75%;
+            transform: rotate(-15deg);
+            --w: 500px;
+            --h: 120px;
+            --color-fade: rgba(244, 63, 94, 0.15);
+        }
+
+        .shape-2 .elegant-inner {
+            animation-delay: 0.5s;
+        }
+
+        .shape-3 {
+            left: 10%;
+            bottom: 10%;
+            transform: rotate(-8deg);
+            --w: 300px;
+            --h: 80px;
+            --color-fade: rgba(139, 92, 246, 0.15);
+        }
+
+        .shape-3 .elegant-inner {
+            animation-delay: 0.4s;
+        }
+
+        .shape-4 {
+            right: 20%;
+            top: 15%;
+            transform: rotate(20deg);
+            --w: 200px;
+            --h: 60px;
+            --color-fade: rgba(245, 158, 11, 0.15);
+        }
+
+        .shape-4 .elegant-inner {
+            animation-delay: 0.6s;
+        }
+
+        .shape-5 {
+            left: 25%;
+            top: 10%;
+            transform: rotate(-25deg);
+            --w: 150px;
+            --h: 40px;
+            --color-fade: rgba(6, 182, 212, 0.15);
+        }
+
+        .shape-5 .elegant-inner {
+            animation-delay: 0.7s;
+        }
+
+        .app {
+            position: relative;
+            z-index: 1;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 24px;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+        }
+
+        /* ─── Header ─── */
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 16px 0 24px;
+            border-bottom: 1px solid var(--border);
+            margin-bottom: 32px;
+        }
+
+        .logo-icon {
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .logo-text h1 {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+
+        .logo-text span {
+            font-size: 12px;
+            color: var(--accent);
+            font-weight: 500;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+
+        /* ─── Studio Layout ─── */
+        .studio-layout {
+            display: grid;
+            grid-template-columns: 1.2fr 400px;
+            gap: 40px;
+            flex: 1;
+            align-items: start;
+        }
+
+        /* ─── Left Panel: Controls ─── */
+        .editor-panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .form-group label {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 180px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 16px;
+            color: var(--text-primary);
+            font-family: 'DM Sans', sans-serif;
+            font-size: 16px;
+            line-height: 1.6;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        textarea:focus {
+            border-color: var(--accent);
+        }
+
+        select {
+            background: var(--bg-primary);
+            border: 1px solid var(--border);
+            color: var(--text-primary);
+            padding: 14px 16px;
+            border-radius: var(--radius-sm);
+            font-size: 15px;
+            outline: none;
+            font-family: 'DM Sans', sans-serif;
+            cursor: pointer;
+        }
+
+        .audio-upload-mock {
+            border: 2px dashed var(--border);
+            padding: 24px;
+            text-align: center;
+            border-radius: var(--radius-sm);
+            color: var(--text-dim);
+            font-size: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            background: #0a0a0f50;
+        }
+
+        .audio-upload-mock .icon {
+            font-size: 24px;
+            margin-bottom: 4px;
+        }
+
+        .audio-upload-mock .badge {
+            background: var(--border);
+            font-size: 10px;
+            padding: 4px 8px;
+            border-radius: 100px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-generate {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 18px 32px;
+            background: var(--accent);
+            color: #0a0a0f;
+            border: none;
+            border-radius: 100px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 10px;
+        }
+
+        .btn-generate:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px var(--accent-dim);
+        }
+
+        .btn-generate:disabled {
+            opacity: 0.5;
+            transform: none;
+            box-shadow: none;
+            cursor: not-allowed;
+        }
+
+        /* ─── Right Panel: Phone Preview ─── */
+        .preview-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .preview-header {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            align-self: flex-start;
+        }
+
+        .phone-mockup {
+            width: 320px;
+            /* 9:16 aspect ratio roughly = 320x568 */
+            height: 568px;
+            border: 12px solid #22223a;
+            border-radius: 40px;
+            background: var(--bg-card);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Mock Notch */
+        .phone-mockup::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 24px;
+            background: #22223a;
+            border-bottom-left-radius: 16px;
+            border-bottom-right-radius: 16px;
+            z-index: 20;
+        }
+
+        #vlibras-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: transparent;
+            position: relative;
+            z-index: 10;
+        }
+
+        @media (max-width: 900px) {
+            .studio-layout {
+                grid-template-columns: 1fr;
+            }
+
+            .preview-container {
+                align-items: stretch;
+            }
+
+            .phone-mockup {
+                margin: 0 auto;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Fundo Geométrico Elegante -->
+    <div class="elegant-bg">
+        <div class="elegant-blur"></div>
+        <div class="elegant-shape shape-1">
+            <div class="elegant-inner"></div>
+        </div>
+        <div class="elegant-shape shape-2">
+            <div class="elegant-inner"></div>
+        </div>
+        <div class="elegant-shape shape-3">
+            <div class="elegant-inner"></div>
+        </div>
+        <div class="elegant-shape shape-4">
+            <div class="elegant-inner"></div>
+        </div>
+        <div class="elegant-shape shape-5">
+            <div class="elegant-inner"></div>
+        </div>
+    </div>
+
+    <div class="app">
+        <header class="header">
+            <div class="logo-icon">
+                <img src="logo_boituva.png" alt="Prefeitura de Boituva" style="height: 100%; object-fit: contain;">
+            </div>
+            <div class="logo-text">
+                <h1>Prefeitura de Boituva</h1>
+                <span>O Estado no seu celular - LIBRAS STUDIO</span>
+            </div>
+        </header>
+
+        <main class="studio-layout">
+            <!-- Left: Controls -->
+            <div class="editor-panel">
+                <div class="form-group">
+                    <label>Roteiro a ser traduzido</label>
+                    <textarea id="scriptText"
+                        placeholder="Escreva o texto que o avatar Ícaro deverá traduzir..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Fundo do Avatar (Exportação)</label>
+                    <select id="bgSelect" onchange="previewBackground()">
+                        <option value="transparent">Fundo Transparente (Ideal para Web)</option>
+                        <option value="#00FF00" selected>Fundo Verde (Chroma Key - Ideal para Edição)</option>
+                        <option value="#12121a">Fundo Escuro (Padrão do App)</option>
+                    </select>
+                </div>
+
+                <div class="audio-upload-mock">
+                    <div class="icon">🎵</div>
+                    <p>Transcrição de arquivos de Áudio</p>
+                    <span class="badge">Em Breve (Requer Backend)</span>
+                </div>
+
+                <button class="btn-generate" id="btnGenerate" onclick="generateVideo()">
+                    <span>🎥</span> Gravar Vídeo Traduzido
+                </button>
+            </div>
+
+            <!-- Right: Preview -->
+            <div class="preview-container">
+                <div class="preview-header">Preview 9:16 (Story/Reels)</div>
+                <div class="phone-mockup" id="phoneMockup">
+                    <iframe id="vlibras-iframe" src="vlibras-player.html?avatar=icaro"
+                        allow="autoplay; display-capture"></iframe>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        let isRecording = false;
+
+        // Ao selecionar uma cor, envia para o iframe atualizar em tempo real, só para preview
+        function previewBackground() {
+            const bgColor = document.getElementById('bgSelect').value;
+            const iframe = document.getElementById('vlibras-iframe');
+
+            // Corrige também o fundo do iframe-container (para ver a transparência ou o verde)
+            document.getElementById('phoneMockup').style.background = bgColor === 'transparent' ? 'repeating-conic-gradient(#333 0% 25%, transparent 0% 50%) 50% / 20px 20px' : bgColor;
+
+            if (iframe && iframe.contentWindow) {
+                iframe.contentWindow.postMessage({ type: 'change-bg', color: bgColor }, '*');
+            }
+        }
+
+
+        // Fluxo principal de Gravação
+        function generateVideo() {
+            const btn = document.getElementById('btnGenerate');
+            const iframe = document.getElementById('vlibras-iframe');
+
+            if (isRecording) {
+                // Se já estiver gravando, o clique vai PARAR a gravação
+                iframe.contentWindow.postMessage({ type: 'stop-recording' }, '*');
+                btn.innerHTML = '<span>🎬</span> Processando Vídeo...';
+                btn.disabled = true;
+                return;
+            }
+
+            // Se NÃO estiver gravando, o clique VAI INICIAR
+            const text = document.getElementById('scriptText').value.trim();
+            if (!text) {
+                alert('Por favor, insira um texto para ser traduzido.');
+                return;
+            }
+
+            isRecording = true;
+
+            // Transforma o botão visualmente num botão de Parar (Vermelho)
+            btn.innerHTML = '<span>⏹</span> Parar Gravação e Baixar';
+            btn.style.background = '#ff4d6a';
+            btn.style.color = 'white';
+
+            const bgColor = document.getElementById('bgSelect').value;
+
+            // 1. Aplica o fundo escolhido
+            iframe.contentWindow.postMessage({ type: 'change-bg', color: bgColor }, '*');
+
+            // 2. Inicia o MediaRecorder no canvas do iframe
+            iframe.contentWindow.postMessage({ type: 'start-recording' }, '*');
+
+            // 3. Após curto delay (para a gravação iniciar estavelmente), manda o texto para tradução
+            setTimeout(() => {
+                iframe.contentWindow.postMessage({ type: 'translate', text: text }, '*');
+            }, 500);
+
+            // NOTA: Removemos o setTimeout automático. Agora o usuário assiste e clica em "Parar" quando o avatar terminar.
+        }
+
+        // Listener para receber o vídeo processado do iframe
+        window.addEventListener('message', (event) => {
+            if (event.data && event.data.type === 'video-ready') {
+                const videoUrl = event.data.blobUrl;
+                const extension = event.data.extension || 'webm';
+
+                // Força o download do vídeo gerado
+                const a = document.createElement('a');
+                a.href = videoUrl;
+                a.download = `traducao-libras-avatar.${extension}`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+
+                // Restaura o botão para o estado inicial Verde
+                isRecording = false;
+                const btn = document.getElementById('btnGenerate');
+                btn.innerHTML = '<span>🎥</span> Gravar Vídeo Traduzido';
+                btn.style.background = 'var(--accent)';
+                btn.style.color = '#0a0a0f';
+                btn.disabled = false;
+            }
+
+            // Quando a página inicializa para configurar a primeira cor
+            if (event.data && event.data.type === 'vlibras-ready') {
+                previewBackground();
+            }
+        });
+
+    </script>
+</body>
+
+</html>
