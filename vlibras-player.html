@@ -145,12 +145,22 @@
         // ═══════════════════════════════════════
         // RECORDING & BACKGROUND
         // ═══════════════════════════════════════
+        // ═══════════════════════════════════════
+        // RECORDING & BACKGROUND PCOM PROCESSOR
+        // ═══════════════════════════════════════
         let mediaRecorder = null;
         let recordedChunks = [];
+        let chromaAnimFrame = null;
+        let processorCanvas = null;
+        let processorCtx = null;
+        let currentBgColor = '#12121a'; // Default escuro
 
         function setBackground(color) {
-            document.body.style.background = color;
-            document.documentElement.style.background = color;
+            currentBgColor = color;
+            // Se for Transparente, FORÇA VERDE no fundo do DOM para usarmos como base no Chroma Key real-time
+            const cssColor = color === 'transparent' ? '#00FF00' : color;
+            document.body.style.background = cssColor;
+            document.documentElement.style.background = cssColor;
         }
 
         function startRecording() {
@@ -162,16 +172,79 @@
 
             recordedChunks = [];
 
-            // Capture canvas at 30 FPS
-            const stream = canvas.captureStream(30);
+            // Setup Processor Canvas
+            if (!processorCanvas) {
+                processorCanvas = document.createElement('canvas');
+                // willReadFrequently is good if we were doing getImageData, but we only do drawImage. Still safe to add.
+                processorCtx = processorCanvas.getContext('2d', { alpha: true, willReadFrequently: true });
+            }
 
-            let options = { mimeType: 'video/webm' }; // Default fallback
+            // Sync dimensions
+            processorCanvas.width = canvas.width || 320;
+            processorCanvas.height = canvas.height || 568;
 
-            // Try to record in MP4 if the browser supports it natively
-            if (MediaRecorder.isTypeSupported('video/mp4')) {
-                options = { mimeType: 'video/mp4' };
-            } else if (MediaRecorder.isTypeSupported('video/mp4; codecs="avc1.424028"')) {
-                options = { mimeType: 'video/mp4; codecs="avc1.424028"' };
+            // Frame processor loop
+            function processFrame() {
+                if (processorCanvas.width !== canvas.width) processorCanvas.width = canvas.width;
+                if (processorCanvas.height !== canvas.height) processorCanvas.height = canvas.height;
+
+                if (currentBgColor === 'transparent') {
+                    // O DOM está pintado de Verde (#00FF00) para forçar o WebGL a ter um fundo chroma keyável.
+                    processorCtx.fillStyle = '#00FF00';
+                    processorCtx.fillRect(0, 0, processorCanvas.width, processorCanvas.height);
+                    processorCtx.drawImage(canvas, 0, 0, processorCanvas.width, processorCanvas.height);
+
+                    // Lógica de Chroma Key Real-time (Substituir Verde por Transparente)
+                    const imgData = processorCtx.getImageData(0, 0, processorCanvas.width, processorCanvas.height);
+                    const data = imgData.data;
+                    const len = data.length;
+
+                    for (let i = 0; i < len; i += 4) {
+                        const r = data[i];
+                        const g = data[i + 1];
+                        const b = data[i + 2];
+
+                        // Condição de Verde Forte (Fundo Chroma Key)
+                        if (g > 100 && g > r * 1.3 && g > b * 1.3) {
+                            data[i + 3] = 0; // Transparência total (Alpha = 0)
+                        } else if (g > r && g > b && (g - r) > 20 && (g - b) > 20) {
+                            // Borda de anti-aliasing (Suavização com semi-transparência)
+                            data[i + 3] = 80; // Transparência parcial
+                            data[i + 1] = Math.max(0, g - 50); // Remove contorno esverdeado (Spill suppression)
+                        }
+                    }
+                    processorCtx.putImageData(imgData, 0, 0);
+                } else {
+                    // Fundo Sólido (Verde, Escuro, etc)
+                    processorCtx.fillStyle = currentBgColor;
+                    processorCtx.fillRect(0, 0, processorCanvas.width, processorCanvas.height);
+                    processorCtx.drawImage(canvas, 0, 0, processorCanvas.width, processorCanvas.height);
+                }
+
+                chromaAnimFrame = requestAnimationFrame(processFrame);
+            }
+
+            processFrame(); // Start processing
+
+            // Capture from processor instead of raw canvas
+            const stream = processorCanvas.captureStream(30);
+
+            let options = { mimeType: 'video/webm' }; // Fallback geral
+
+            if (currentBgColor !== 'transparent') {
+                // Fundo Sólido -> Pode ser MP4 (mais compatível)
+                if (MediaRecorder.isTypeSupported('video/mp4')) {
+                    options = { mimeType: 'video/mp4' };
+                } else if (MediaRecorder.isTypeSupported('video/mp4; codecs="avc1.424028"')) {
+                    options = { mimeType: 'video/mp4; codecs="avc1.424028"' };
+                }
+            } else {
+                // Fundo Transparente -> Obrigatório WebM com Alpha (VP8/VP9)
+                if (MediaRecorder.isTypeSupported('video/webm;codecs=vp9')) {
+                    options = { mimeType: 'video/webm;codecs=vp9' };
+                } else if (MediaRecorder.isTypeSupported('video/webm;codecs=vp8')) {
+                    options = { mimeType: 'video/webm;codecs=vp8' };
+                }
             }
 
             try {
@@ -218,6 +291,10 @@
             if (mediaRecorder && mediaRecorder.state !== 'inactive') {
                 mediaRecorder.stop();
                 console.log('[VLibras Player] Gravação parada');
+            }
+            if (chromaAnimFrame) {
+                cancelAnimationFrame(chromaAnimFrame);
+                chromaAnimFrame = null;
             }
         }
 
